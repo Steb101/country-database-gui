@@ -28,6 +28,8 @@ class Engine:
         db_path = Path('airport.db')
         try:
             self.connection = sqlite3.connect(db_path)
+            cursor = self.connection.cursor()
+            cursor.execute("PRAGMA foreign_keys = ON;")
             return DatabaseOpenedEvent(db_path)
         except Exception as e:
             return DatabaseOpenFailedEvent(str(e))
@@ -100,7 +102,6 @@ class Engine:
             cursor.execute(query, (country_code, name))
             result = cursor.fetchone()
             if result:
-                # Unpack the result into a Country object
                 country = Country(*result)
                 yield CountrySearchResultEvent(country)
             else:
@@ -145,6 +146,66 @@ class Engine:
         except sqlite3.Error as e:
             yield SaveCountryFailedEvent(F'Failed to save new country: {str(e)}')
 
+    def search_region(self, region_code, local_code, name):
+        cursor = self.connection.cursor()
+        select = "SELECT * FROM " + "region "
+        where = "WHERE region_code = ? OR local_code = ? OR name = ?"
+        query = select + where
+        try:
+            cursor.execute(query, (region_code, local_code, name))
+            results = cursor.fetchall()
+            if results:
+                # Unpack the results into Region objects
+                for result in results:
+                    region = Region(*result)
+                    yield RegionSearchResultEvent(region)
+        except sqlite3.Error as e:
+            print(F'Failed to search region: {str(e)}')
+
+    def load_region(self, region_id):
+        cursor = self.connection.cursor()
+        select = "SELECT * FROM " + "region "
+        where = "WHERE region_id = ?"
+        query = select + where
+        try:
+            cursor.execute(query, (region_id,))
+            result = cursor.fetchone()
+            if result:
+                region = Region(*result)
+                yield RegionLoadedEvent(region)
+        except sqlite3.Error as e:
+            print(F'Failed to load region: {str(e)}')
+
+    def new_region(self, region):
+        cursor = self.connection.cursor()
+        insert = "INSERT INTO "+ "region (region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords) VALUES (?,?,?,?,?,?,?)"
+        values = (
+        region.region_code, region.local_code, region.name, region.continent_id, region.country_id,
+        region.wikipedia_link, region.keywords)
+        try:
+            cursor.execute(insert, values)
+            self.connection.commit()
+            new_region = Region(cursor.lastrowid, *values)
+            yield RegionSavedEvent(new_region)
+        except sqlite3.Error as e:
+            yield SaveRegionFailedEvent(F'Failed to save new region: {str(e)}')
+
+    def edit_region(self, region):
+        cursor = self.connection.cursor()
+        update = "UPDATE region SET" + " region_code = ?, local_code = ?, name = ?, continent_id = ?, country_id = ?, wikipedia_link = ?, keywords = ? WHERE region_id = ?"
+        values = (
+            region.region_code, region.local_code, region.name,
+            region.continent_id, region.country_id,
+            region.wikipedia_link, region.keywords, region.region_id
+        )
+        try:
+            cursor.execute(update, values)
+            self.connection.commit()
+            yield RegionSavedEvent(region)
+        except sqlite3.Error as e:
+            yield SaveRegionFailedEvent(f'Failed to edit region: {str(e)}')
+
+
 
 
 
@@ -175,4 +236,12 @@ class Engine:
             yield from self.save_country(event.country())
         elif isinstance(event, SaveNewCountryEvent):
             yield from self.new_country(event.country())
+        elif isinstance(event, StartRegionSearchEvent):
+            yield from self.search_region(event.region_code(), event.local_code(), event.name())
+        elif isinstance(event, LoadRegionEvent):
+            yield from self.load_region(event.region_id())
+        elif isinstance(event, SaveNewRegionEvent):
+            yield from self.new_region(event.region())
+        elif isinstance(event, SaveRegionEvent):
+            yield from self.edit_region(event.region())
 
