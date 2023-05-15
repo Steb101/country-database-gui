@@ -8,7 +8,7 @@
 # This is the outermost layer of the part of the program that you'll need to build,
 # which means that YOU WILL DEFINITE
 import sqlite3
-from pathlib import Path
+
 import p2app.events
 from p2app.events import *
 
@@ -21,11 +21,11 @@ class Engine:
 
     def __init__(self):
         """Initializes the engine"""
-        self.connection = None  # We'll store our database connection here
+        self.connection = None
 
     def open_database(self, db_path):
         """Opens a connection to the database at the given path."""
-        db_path = Path('C:\\Users\\Youssef\\Desktop\\airport.db')
+        db_path = Path('airport.db')
         try:
             self.connection = sqlite3.connect(db_path)
             return DatabaseOpenedEvent(db_path)
@@ -39,13 +39,28 @@ class Engine:
             self.connection = None
             return DatabaseClosedEvent()
 
+    def search_continent(self, code, name):
+        cursor = self.connection.cursor()
+        select = "SELECT continent_id, continent_code, name "
+        From = "FROM continent "
+        where = "WHERE continent_code = ? OR name = ? "
+        query = select + From + where
+        cursor.execute(query, (code, name))
+        for row in cursor:
+            yield ContinentSearchResultEvent(Continent(*row))
+
+
+
+
     def process_event(self, event):
         """A generator function that processes one event sent from the user interface,
         yielding zero or more events in response."""
-        db_path = Path('C:\\Users\\Youssef\\Desktop\\airport.db')
+        db_path = Path('airport.db')
         if isinstance(event, QuitInitiatedEvent):
             yield EndApplicationEvent()
         elif isinstance(event, OpenDatabaseEvent):
             yield self.open_database(db_path)
         elif isinstance(event, CloseDatabaseEvent):
             yield self.close_database()
+        elif isinstance(event, StartContinentSearchEvent):
+            yield from self.search_continent(event.continent_code(), event.name())
