@@ -108,10 +108,42 @@ class Engine:
         except sqlite3.Error as e:
             yield SaveCountryFailedEvent(F'failed to search country')
 
+    def load_country(self, country_id):
+        cursor = self.connection.cursor()
+        select = "SELECT * FROM "
+        where = "country WHERE country_id = ?"
+        query = select + where
+        cursor.execute(query, (country_id,))
+        result = cursor.fetchone()
+        if result:
+            country = Country(*result)
+            yield CountryLoadedEvent(country)
 
-    def load_country(self):
 
 
+    def save_country(self, country):
+        cursor = self.connection.cursor()
+        query = "INSERT OR REPLACE INTO country (country_id, country_code, name, continent_id, wikipedia_link, keywords) VALUES (?, ?, ?, ?, ?, ?)"
+        try:
+            cursor.execute(query, (
+            country.country_id, country.country_code, country.name, country.continent_id,
+            country.wikipedia_link, country.keywords))
+            self.connection.commit()
+            yield CountrySavedEvent(country)
+        except sqlite3.Error as e:
+            yield SaveCountryFailedEvent(F'Failed to save country: {str(e)}')
+
+    def new_country(self, country):
+        cursor = self.connection.cursor()
+        query = "INSERT INTO " + "country (country_code, name, continent_id, wikipedia_link, keywords) VALUES (?, ?, ?, ?, ?)"
+        try:
+            cursor.execute(query, (
+            country.country_code, country.name, country.continent_id, country.wikipedia_link,
+            country.keywords))
+            self.connection.commit()
+            yield CountrySavedEvent(country)
+        except sqlite3.Error as e:
+            yield SaveCountryFailedEvent(F'Failed to save new country: {str(e)}')
 
 
 
@@ -137,4 +169,10 @@ class Engine:
             yield from self.save_new_continent(event.continent())
         elif isinstance(event, StartCountrySearchEvent):
             yield from self.search_country(event.country_code(), event.name())
+        elif isinstance(event, LoadCountryEvent):
+            yield from self.load_country(event.country_id())
+        elif isinstance(event, SaveCountryEvent):
+            yield from self.save_country(event.country())
+        elif isinstance(event, SaveNewCountryEvent):
+            yield from self.new_country(event.country())
 
