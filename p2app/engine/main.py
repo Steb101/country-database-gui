@@ -50,6 +50,21 @@ class Engine:
             yield ContinentSearchResultEvent(Continent(*row))
 
 
+    def load_continent(self, code):
+        cursor = self.connection.cursor()
+        select = "SELECT continent_id, continent_code, name "
+        From = "FROM continent "
+        where = "WHERE continent_id = ?"
+
+        query = select + From + where
+        cursor.execute(query, (code,))
+        row = cursor.fetchone()
+        if row is None:
+            print(f"No continent found with code {code}")
+        else:
+            yield ContinentLoadedEvent(Continent(*row))
+
+
 
 
     def process_event(self, event):
@@ -64,3 +79,6 @@ class Engine:
             yield self.close_database()
         elif isinstance(event, StartContinentSearchEvent):
             yield from self.search_continent(event.continent_code(), event.name())
+        elif isinstance(event, LoadContinentEvent):
+            code = (event.continent_id())
+            yield from self.load_continent(code)
