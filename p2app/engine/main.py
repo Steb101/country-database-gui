@@ -74,6 +74,24 @@ class Engine:
         self.connection.commit()
         yield ContinentSavedEvent(continent)
 
+    def save_new_continent(self, continent):
+        cursor = self.connection.cursor()
+        statement = "INSERT INTO "
+        continued = "continent (continent_code, name) VALUES (?, ?)"
+        query = statement + continued
+        try:
+            cursor.execute(query, (continent.continent_code, continent.name))
+            self.connection.commit()
+            new_id = cursor.lastrowid
+            saved_continent = Continent(new_id, continent.continent_code, continent.name)
+            yield ContinentSavedEvent(saved_continent)
+        except sqlite3.Error as e:
+            yield SaveContinentFailedEvent(f"Failed to save continent: {e}")
+
+
+
+
+
     def process_event(self, event):
         """A generator function that processes one event sent from the user interface,
         yielding zero or more events in response."""
@@ -91,3 +109,5 @@ class Engine:
             yield from self.load_continent(code)
         elif isinstance(event, SaveContinentEvent):
             yield from self.save_continent(event.continent())
+        elif isinstance(event, SaveNewContinentEvent):  # Add this line
+            yield from self.save_new_continent(event.continent())
