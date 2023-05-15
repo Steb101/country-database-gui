@@ -70,9 +70,12 @@ class Engine:
         sett = "SET continent_code=?, "
         name = "name=? WHERE continent_id=?"
         query = update + sett  + name
-        cursor.execute(query, (continent.continent_code, continent.name, continent.continent_id))
-        self.connection.commit()
-        yield ContinentSavedEvent(continent)
+        try:
+            cursor.execute(query, (continent.continent_code, continent.name, continent.continent_id))
+            self.connection.commit()
+            yield ContinentSavedEvent(continent)
+        except sqlite3.Error as e:
+            yield SaveContinentFailedEvent(f"Failed to save information: {e}")
 
     def save_new_continent(self, continent):
         cursor = self.connection.cursor()
@@ -87,6 +90,27 @@ class Engine:
             yield ContinentSavedEvent(saved_continent)
         except sqlite3.Error as e:
             yield SaveContinentFailedEvent(f"Failed to save continent: {e}")
+
+    def search_country(self, country_code, name):
+        cursor = self.connection.cursor()
+        select = "SELECT * FROM "
+        where = "country WHERE country_code = ? OR name = ?"
+        query = select + where
+        try:
+            cursor.execute(query, (country_code, name))
+            result = cursor.fetchone()
+            if result:
+                # Unpack the result into a Country object
+                country = Country(*result)
+                yield CountrySearchResultEvent(country)
+            else:
+                print("error")
+        except sqlite3.Error as e:
+            yield SaveCountryFailedEvent(F'failed to search country')
+
+
+    def load_country(self):
+
 
 
 
@@ -109,5 +133,8 @@ class Engine:
             yield from self.load_continent(code)
         elif isinstance(event, SaveContinentEvent):
             yield from self.save_continent(event.continent())
-        elif isinstance(event, SaveNewContinentEvent):  # Add this line
+        elif isinstance(event, SaveNewContinentEvent):
             yield from self.save_new_continent(event.continent())
+        elif isinstance(event, StartCountrySearchEvent):
+            yield from self.search_country(event.country_code(), event.name())
+
