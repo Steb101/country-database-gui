@@ -19,7 +19,7 @@ import subprocess
 # that specifies the full path to the Git executable (e.g., "git.exe" on Windows
 # or "git" on other operating systems).
 _GIT_EXECUTABLE_PATH: str | None
-_GIT_EXECUTABLE_PATH = None
+_GIT_EXECUTABLE_PATH = 'C:\\Program Files\\Git\\bin\\git.exe'
 
 # When searching for a Git installation, these are the names of the files for
 # which we'll search.
