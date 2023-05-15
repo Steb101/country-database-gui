@@ -64,8 +64,15 @@ class Engine:
         else:
             yield ContinentLoadedEvent(Continent(*row))
 
-
-
+    def save_continent(self, continent):
+        cursor = self.connection.cursor()
+        update = "UPDATE continent "
+        sett = "SET continent_code=?, "
+        name = "name=? WHERE continent_id=?"
+        query = update + sett  + name
+        cursor.execute(query, (continent.continent_code, continent.name, continent.continent_id))
+        self.connection.commit()
+        yield ContinentSavedEvent(continent)
 
     def process_event(self, event):
         """A generator function that processes one event sent from the user interface,
@@ -82,3 +89,5 @@ class Engine:
         elif isinstance(event, LoadContinentEvent):
             code = (event.continent_id())
             yield from self.load_continent(code)
+        elif isinstance(event, SaveContinentEvent):
+            yield from self.save_continent(event.continent())
