@@ -25,13 +25,23 @@ class Engine:
 
     def open_database(self, db_path):
         """Opens a connection to the database at the given path."""
-        db_path = Path('airport.db')
+        if not db_path.is_file():
+            return DatabaseOpenFailedEvent(f'No such file: {db_path}')
+        connection = None
         try:
-            self.connection = sqlite3.connect(db_path)
-            cursor = self.connection.cursor()
+            connection = sqlite3.connect(db_path)
+            cursor = connection.cursor()
             cursor.execute("PRAGMA foreign_keys = ON;")
+            for table, record in (('continent', Continent), ('country', Country), ('region', Region)):
+                cursor.execute(f"PRAGMA table_info({table});")
+                if [column[1] for column in cursor] != list(record._fields):
+                    connection.close()
+                    return DatabaseOpenFailedEvent(f'Missing or unexpected {table} table')
+            self.connection = connection
             return DatabaseOpenedEvent(db_path)
         except Exception as e:
+            if connection is not None:
+                connection.close()
             return DatabaseOpenFailedEvent(str(e))
 
     def close_database(self):
@@ -212,11 +222,10 @@ class Engine:
     def process_event(self, event):
         """A generator function that processes one event sent from the user interface,
         yielding zero or more events in response."""
-        db_path = Path('airport.db')
         if isinstance(event, QuitInitiatedEvent):
             yield EndApplicationEvent()
         elif isinstance(event, OpenDatabaseEvent):
-            yield self.open_database(db_path)
+            yield self.open_database(event.path())
         elif isinstance(event, CloseDatabaseEvent):
             yield self.close_database()
         elif isinstance(event, StartContinentSearchEvent):
